@@ -28,6 +28,8 @@ LOG_RPC = "https://rpc.mevblocker.io"
 # Exact match stays the primary rule. A separate near-value category records an
 # unseen value followed by a write this close to it on or before its successor date.
 NEAR_VALUE_BP = Decimal("0.1")
+# The nearest-write report looks from the label date to this many days after the successor date.
+NEAREST_GRACE_DAYS = 3
 
 
 def index_read(url):
@@ -263,6 +265,27 @@ def near_value(events, raw, label, successor):
     return None
 
 
+def nearest_write(events, raw, label, successor):
+    """Closest write (smallest absolute bp) from the label date to NEAREST_GRACE_DAYS after the successor date.
+
+    `inside_window` is True when it was posted on or before the successor date (New York time)."""
+    if successor is None:
+        return None
+    best = None
+    for event in events:
+        posted = utc(event["timestamp"]).astimezone(ET)
+        if not label <= posted.date() <= successor + NEAREST_GRACE_DAYS * DAY:
+            continue
+        difference = (event["value"] - raw) * 10_000 / Decimal(raw)
+        if best is None or abs(difference) < abs(best[0]):
+            best = (difference, event, posted)
+    if best is None:
+        return None
+    difference, event, posted = best
+    return dict(first_post_et=posted, value=event["value"], difference_bp=f"{difference:.3f}",
+                inside_window=posted.date() <= successor)
+
+
 def compare(evidence, chainlink):
     check(evidence["block"] == chainlink["block"]["block"] == BLOCK
           and evidence["block_hash"] == chainlink["block"]["block_hash"] == BLOCK_HASH
@@ -313,6 +336,7 @@ def compare(evidence, chainlink):
         status = delivery_status(post, successor, through_et, observed_value=raw in observed,
                                  changed=post is not None)
         near = near_value(post_activation, raw, label, successor) if status == "unseen" else None
+        nearest = nearest_write(post_activation, raw, label, successor) if status == "unseen" and not near else None
         paired = post is not None and link_post is not None
         rows.append(dict(
             label=label, answer=row["answer"], next_issuer_value_change_date=successor,
@@ -320,7 +344,7 @@ def compare(evidence, chainlink):
                            right_censored=successor is None or (link_post is None and successor >= through_et)),
             chronicle=dict(first_post_et=post, status=status, left_censored=left_censored,
                            right_censored=successor is None or (post is None and successor >= through_et),
-                           ambiguous=bool(ambiguous), near_value=near),
+                           ambiguous=bool(ambiguous), near_value=near, nearest_write=nearest),
             chronicle_minus_chainlink_seconds=int(post.timestamp()-link_post.timestamp()) if paired else None,
         ))
     check(bool(rows), "missing shared issuer labels")
@@ -350,6 +374,9 @@ def compare(evidence, chainlink):
                 chronicle_unseen_near_values=[
                     dict(label=r["label"], issuer_answer=r["answer"],
                          **r["chronicle"]["near_value"]) for r in rows if r["chronicle"]["near_value"]],
+                chronicle_unseen_nearest_writes=[
+                    dict(label=r["label"], issuer_answer=r["answer"], **r["chronicle"]["nearest_write"])
+                    for r in rows if r["chronicle"]["nearest_write"]],
                 by_period_unseen_without_near_value={
                     p["year"]: p["chronicle"]["unseen"] - p["chronicle_unseen_with_near_value"] for p in periods},
                 paired_finalized_seconds=describe(differences), paired_without_successor=len(paired)-len(finalized),

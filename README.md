@@ -25,7 +25,7 @@ The primary pair is the USTB NAV per Share proxy on Ethereum and Superstate’s 
 Requires Python 3.10+ and IANA timezone data. PDF extraction requires Poppler’s `pdftotext`. The method examples use optional `jq`. All fetches are public reads. Run the capture commands through the host workload scheduler where one is required. Data and receipts are written under ignored `data/`.
 
 ```sh
-python3 -m unittest discover -s tests -v
+python3 -m unittest discover -s tests -v      # includes the published-count test, which runs from a committed fixture
 python3 scripts/issuer_history.py
 python3 scripts/feed_history.py capture
 python3 scripts/feed_history.py replay > data/ustb/results.json
@@ -36,6 +36,8 @@ python3 scripts/issuer_history.py --live > data/issuer-history-live.json
 python3 scripts/report_checks.py capture
 python3 scripts/report_checks.py replay > data/ousg/results.json
 ```
+
+The published-count test reads `tests/evidence/published-counts-fixture.json`, so it runs in a clean clone. With captures present, another test fails if `python3 scripts/make_fixture.py` would write a different file. `python3 scripts/mutation_probe.py` applies 30 single-line mutants of the rules behind published numbers and exits 1 if any survives.
 
 The Chainlink replay verifies both chain captures and the normalized pre-cutoff issuer history before it reports round-level joins, daily gaps and month ends. The raw full-response hash can change as the source adds later dates. If an archival endpoint is unavailable, pass a public, archive-capable URL with `--rpc` and rerun the capture at the same blocks. Chronicle uses Blockscout v2 for discovery, MEV Blocker for the full log sweep and batched receipt/header checks, and dRPC for historical state. To change the log transport or range size, use `--log-rpc`, `--log-span` and `--log-batch`. See [input verification and commands](docs/METHOD.md#replay-and-verification) for the USDY reports and EDGAR options.
 
@@ -56,7 +58,7 @@ Public repository: [RahilBhavan/rwa-nav-feed-audit](https://github.com/RahilBhav
 - [Method](docs/METHOD.md) defines the screen, clocks and extraction steps.
 - [Sources](docs/SOURCES.md) lists provenance, retrieval routes and capture hashes.
 - [Decisions](docs/DECISIONS.md) records the scope decisions.
-- [Current quality review](docs/QUALITY.md) records the independent round-four review (8/10 at `4cd7c98`).
+- [Current quality review](docs/QUALITY.md) records the independent round-five review (8/10 at `fee39ee`), with the earlier rounds it supersedes.
 
 ## Sources
 

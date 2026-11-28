@@ -401,16 +401,117 @@ class ChronicleTest(unittest.TestCase):
         self.assertEqual(report["by_period"][0]["chronicle_unseen_with_near_value"], 2)
         self.assertEqual(report["feeds"]["chronicle"]["counts"]["unseen"], 4)
 
-    @unittest.skipUnless((ROOT / "data/chronicle/events.json").is_file()
-                         and (ROOT / "data/ustb/receipts.json").is_file(),
-                         "pinned captures are not present; run the capture commands")
-    def test_published_counts_replay_exactly_from_the_pinned_captures(self):
-        ref = json.loads((ROOT / "tests/evidence/chronicle-capture.json").read_bytes())
-        ustb = json.loads((ROOT / "tests/evidence/ustb-capture.json").read_bytes())
-        evidence = chronicle.replay_events(ROOT / "data/chronicle", ref)
-        report = json.loads(feed.json_bytes(feed.replay(ROOT / "data/ustb", ustb)))
+    def compare_blocks(self, events, rows, activation_at="2026-11-15T17:00:00"):
+        """Like compare_fixture, but events carry explicit blocks relative to the router activation block."""
+        activation = chronicle.ROUTER_START
+        pin = time_utc("2026-11-27T03:33:11")
+        evidence = dict(block=feed.BLOCK, block_hash=feed.BLOCK_HASH, decimals=18, timestamp=pin,
+                        router_activation=dict(block=activation, timestamp=time_utc(activation_at)),
+                        events=[dict(block=activation + offset, value=value, timestamp=time_utc(at))
+                                for offset, value, at in events])
+        issuer = [dict(label=label, answer=answer, first_post_et=None, status="unseen",
+                       next_issuer_value_change_date=successor) for label, answer, successor in rows]
+        chainlink = dict(block=dict(block=feed.BLOCK, block_hash=feed.BLOCK_HASH, block_timestamp=pin),
+                         issuer_labels=dict(last="2026-11-24"), full=dict(delivery=issuer))
+        return chronicle.compare(evidence, chainlink)
+
+    def test_activation_block_and_clock_boundaries(self):
+        scale, value = 10**12, 11_000_000
+        near = value * scale + 1
+        # An event exactly at the activation block is the baseline, not a post-activation write.
+        out = self.compare_blocks(
+            [(-1, 7 * scale, "2026-11-15T15:00:00"), (0, near, "2026-11-17T15:00:00"),
+             (1, 8 * scale, "2026-11-18T15:00:00")],
+            [("2026-11-17", value, "2026-11-18")])
+        self.assertEqual(out["pre_activation_events"], 1)
+        self.assertEqual(out["baseline_at_activation"], near)
+        self.assertIsNone(out["rows"][0]["chronicle"]["near_value"])
+        self.assertEqual(out["rows"][0]["chronicle"]["nearest_write"]["value"], 8 * scale)
+        # Activation at 02:00 UTC on Nov 16 is still Nov 15 in New York: the later date wins, so Nov 16 is excluded.
+        out = self.compare_blocks([(1, 7 * scale, "2026-11-17T15:00:00")],
+                                  [("2026-11-16", 5, "2026-11-17"), ("2026-11-17", 6, "2026-11-18")],
+                                  activation_at="2026-11-16T02:00:00")
+        self.assertEqual([r["label"].isoformat() for r in out["rows"]], ["2026-11-17"])
+
+    def test_near_values_apply_only_to_unseen_and_censoring_is_inclusive_at_the_pin_date(self):
+        scale, value = 10**12, 11_000_000
+        out = self.compare_blocks(
+            [(1, 7 * scale, "2026-11-17T15:00:00"), (2, value * scale + 1, "2026-11-25T15:00:00")],
+            [("2026-11-25", value, "2026-11-26"),      # successor is the pin's New York date: unknown, not unseen
+             ("2026-11-24", value + 9, "2026-11-25")])  # successor before the pin date and no write: unseen
+        pinned, earlier = out["rows"]
+        self.assertEqual(pinned["chronicle"]["status"], "unknown")
+        self.assertIsNone(pinned["chronicle"]["near_value"])
+        self.assertIsNone(pinned["chronicle"]["nearest_write"])
+        self.assertTrue(pinned["chronicle"]["right_censored"])
+        self.assertEqual(earlier["chronicle"]["status"], "unseen")
+        self.assertFalse(earlier["chronicle"]["right_censored"])
+
+    def test_nearest_write_window_and_choice(self):
+        scale, value = 10**12, 11_000_000
+        raw = value * scale
+        bp = lambda tenths: raw + raw * tenths // 10**5      # one unit is 0.1 bp
+        out = self.compare_blocks(
+            [(1, bp(-20), "2026-11-16T15:00:00"),            # before the label date: ignored
+             (2, bp(-12), "2026-11-17T15:00:00"),            # inside the window
+             (3, bp(-15), "2026-11-18T15:00:00"),            # successor date, farther than the first
+             (4, bp(11), "2026-11-21T15:00:00"),             # successor + 3 days, nearest overall
+             (5, bp(3), "2026-11-22T15:00:00")],             # successor + 4 days: past the grace window
+            [("2026-11-17", value, "2026-11-18"), ("2026-11-19", value + 1, None)])
+        nearest = out["rows"][0]["chronicle"]["nearest_write"]
+        self.assertEqual((nearest["difference_bp"], nearest["inside_window"]), ("1.100", False))
+        self.assertEqual(nearest["first_post_et"].isoformat(), "2026-11-21T10:00:00-05:00")
+        self.assertIsNone(out["rows"][1]["chronicle"]["nearest_write"])
+        self.assertEqual([(n["label"].isoformat(), n["difference_bp"]) for n in out["chronicle_unseen_nearest_writes"]],
+                         [("2026-11-17", "1.100")])
+        out = self.compare_blocks([(2, bp(-12), "2026-11-17T15:00:00"), (4, bp(15), "2026-11-21T15:00:00")],
+                                  [("2026-11-17", value, "2026-11-18")])
+        self.assertEqual(out["rows"][0]["chronicle"]["nearest_write"]["difference_bp"], "-1.200")
+        self.assertTrue(out["rows"][0]["chronicle"]["nearest_write"]["inside_window"])
+        # A nearest write posted on the successor date itself is still inside the window.
+        out = self.compare_blocks([(2, bp(-12), "2026-11-18T15:00:00"), (4, bp(15), "2026-11-21T15:00:00")],
+                                  [("2026-11-17", value, "2026-11-18")])
+        self.assertTrue(out["rows"][0]["chronicle"]["nearest_write"]["inside_window"])
+
+    def published_inputs(self):
+        fixture = json.loads((ROOT / "tests/evidence/published-counts-fixture.json").read_bytes())
+        u = fixture["ustb"]
+        labels = {date.fromisoformat(day): value for day, value in u["labels"].items()}
+        last = date.fromisoformat(u["last"])
+        first = feed.utc(u["rounds"][0]["updated_at"]).date()
+
+        def run(start):
+            return analyze(u["rounds"], labels, start, last, u["heartbeat"], observed_through=u["observed_through"])
+        full, window = run(first), run(feed.WINDOW)
+        report = json.loads(feed.json_bytes(dict(
+            block=dict(block=fixture["chronicle"]["block"], block_hash=fixture["chronicle"]["block_hash"],
+                       block_timestamp=u["observed_through"]),
+            issuer_labels=dict(last=last), full=full)))
+        return fixture, full, window, report
+
+    def test_published_counts_replay_exactly_from_the_committed_fixture(self):
+        # Runs in a clean clone: the fixture holds the rounds, labels and Chronicle events the report consumes.
+        fixture, full, window, report = self.published_inputs()
         self.assertEqual(report["full"]["summary"]["delivery_statuses"],
                          dict(after=4, next_change=588, unknown=1, unseen=8))
+        self.assertEqual(len(full["delivery"]), 601)
+        # Rows printed in RESULTS: full history, then the review round window.
+        for name, run, expected in (("full", full, (889, 283, 119, 105, {1: 563, 2: 30}, 252)),
+                                    ("window", window, (430, 132, 58, 51, {1: 274, 2: 15}, 122))):
+            with self.subTest(window=name):
+                s = run["summary"]
+                self.assertEqual((s["rounds"], s["interval_over_heartbeat"], s["friday_changes"],
+                                  s["friday_to_monday"], s["weekday_steps"], s["weekend_rounds_et"]), expected)
+        for run, expected in ((full, (29, 28, 27, 26)), (window, (14, 14, 13, 13))):
+            s = run["summary"]
+            self.assertEqual((s["month_end_sessions"], s["month_end_exact_new_label_posts"],
+                              s["month_end_one_session_elapsed"], s["month_end_next_session_date"]), expected)
+        self.assertEqual((full["summary"]["posted_on_next_nyse_session_date"],
+                          full["summary"]["nyse_sessions"], full["summary"]["changed_posted_on_nyse_closure_et"]),
+                         (582, {0: 1, 1: 584, 2: 8}, 1))
+        # The Chainlink figure in the README is the committed chart, byte for byte.
+        self.assertEqual(chart.render(report).encode(), (ROOT / "docs/ustb-gap.svg").read_bytes())
+        evidence = dict(fixture["chronicle"], router_activation=fixture["chronicle"]["router_activation"])
         out = chronicle.compare(evidence, report)
         self.assertEqual((out["events"], out["exact_matching_events"]), (877, 655))
         self.assertEqual(out["first_exact_event"]["block"], 23_775_027)
@@ -421,6 +522,8 @@ class ChronicleTest(unittest.TestCase):
         self.assertEqual(out["feeds"]["chronicle"]["counts"],
                          dict(next_change=236, before=3, after=7, unseen=93, unknown=1))
         self.assertEqual((out["chronicle_earlier"], out["chronicle_later"], out["ties"]), (81, 165, 0))
+        self.assertEqual(out["paired_without_successor"], 1)
+        self.assertEqual(out["pre_activation_events"], 0)
         by_year = {p["year"]: p for p in out["by_period"]}
         self.assertEqual((by_year[2025]["labels"], by_year[2025]["chronicle"]["next_change"],
                           by_year[2025]["chronicle"]["unseen"]), (116, 31, 82))
@@ -430,6 +533,42 @@ class ChronicleTest(unittest.TestCase):
         self.assertEqual(out["by_period_unseen_without_near_value"], {2025: 82, 2026: 8})
         self.assertEqual([(n["label"].isoformat(), n["difference_bp"]) for n in out["chronicle_unseen_near_values"]],
                          [("2026-10-16", "0.005"), ("2026-10-30", "-0.075"), ("2026-11-04", "0.028")])
+        # RESULTS quotes this range for the eight 2026 unseen labels with no near value.
+        nearest = [n for n in out["chronicle_unseen_nearest_writes"] if n["label"].year == 2026]
+        self.assertEqual([(n["label"].isoformat(), n["difference_bp"], n["inside_window"]) for n in nearest],
+                         [("2026-01-08", "0.964", False), ("2026-01-16", "-0.958", True),
+                          ("2026-01-23", "-0.955", True), ("2026-02-02", "0.973", False),
+                          ("2026-02-06", "-1.013", True), ("2026-02-13", "-0.940", True),
+                          ("2026-02-17", "0.940", False), ("2026-08-26", "0.969", False)])
+        self.assertEqual(sorted(abs(Decimal(n["difference_bp"])) for n in nearest)[::7], [Decimal("0.940"), Decimal("1.013")])
+
+    @unittest.skipUnless((ROOT / "data/chronicle/events.json").is_file()
+                         and (ROOT / "data/ustb/receipts.json").is_file(),
+                         "pinned captures are not present; run the capture commands")
+    def test_committed_fixture_is_what_the_pinned_captures_produce(self):
+        import make_fixture
+        built = make_fixture.render(make_fixture.build(ROOT / "data/ustb", ROOT / "data/chronicle"))
+        self.assertEqual(built, make_fixture.FIXTURE.read_bytes())
+
+    def test_heartbeat_boundary_is_strictly_greater(self):
+        first, last = date(2026, 1, 5), date(2026, 1, 9)
+        start = time_utc("2026-01-05T14:00:00")
+        times = [start, start + 95_400, start + 95_400 + 95_401]
+        rounds = [round_row(2, i, 100, t) for i, t in enumerate(times, 1)]
+        out = analyze(rounds, {d: 100 for d in days(first, last)}, first, last, 95_400,
+                      observed_through=time_utc("2026-01-10T00:00:00"))
+        self.assertEqual(out["summary"]["interval_over_heartbeat"], 1)
+
+    def test_friday_label_posted_monday_versus_sunday(self):
+        first, last = date(2026, 1, 8), date(2026, 1, 13)
+        values = {date(2026, 1, 8): 99, date(2026, 1, 9): 100, date(2026, 1, 10): 100, date(2026, 1, 11): 100,
+                  date(2026, 1, 12): 101, date(2026, 1, 13): 102}
+        for post, monday, steps in (("2026-01-12T14:10:00", 1, {1: 1}), ("2026-01-11T14:10:00", 0, {0: 1})):
+            with self.subTest(post=post):
+                rounds = [round_row(2, 1, 99, time_utc("2026-01-08T14:10:00")), round_row(2, 2, 100, time_utc(post))]
+                s = analyze(rounds, values, first, last, 95_400,
+                            observed_through=time_utc("2026-01-14T00:00:00"))["summary"]
+                self.assertEqual((s["friday_changes"], s["friday_to_monday"], s["weekday_steps"]), (1, monday, steps))
 
     def test_pagination_traverses_past_five_full_pages_and_keeps_boundary(self):
         block = feed.BLOCK

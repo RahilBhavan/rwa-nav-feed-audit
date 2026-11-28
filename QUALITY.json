@@ -1,16 +1,16 @@
 {
   "rubric_version": 1,
-  "round": 5,
+  "round": 6,
   "reviewer": "claude-opus-5-5",
-  "reviewed_head": "fee39ee118be95fb7673f3650568bc28ac821c41",
-  "reviewed_at": "2026-11-28T20:02:41Z",
+  "reviewed_head": "7dfeb97aaf64113e0e93404f2fe4fa5bb34d38a8",
+  "reviewed_at": "2026-11-28T21:22:57Z",
   "scores": {
     "answer": 10,
-    "evidence": 9,
+    "evidence": 10,
     "reproducibility": 10,
     "usefulness": 9,
     "completeness": 10,
-    "documentation": 9,
+    "documentation": 10,
     "post_kit": 10,
     "code": 8
   },
@@ -18,39 +18,27 @@
   "gaps": [
     {
       "dimension": "code",
-      "issue": "I ran 17 fresh single-line mutants (14 new, 3 round-4 repeats); 7 killed, 10 survived. Two survivors change numbers printed in RESULTS with every test green: interval_over_heartbeat '>' to '>=' (ustb_metrics.py) moves the RESULTS heartbeat row from 283/132 to 291/137, and friday_to_monday '+ 3*DAY' to '+ 2*DAY' moves the '51 Monday posts out of 58 Friday-labelled changes' figure to 0 (full history 105 to 0). A third changes printed replay output: paired_without_successor=len(paired) gives 247 instead of 1. weekday_steps '< 5' to '<= 5' rewrites the weekday-step distribution (274 to 223 one-step rounds). The chart highlight-width mutant survives the suite and is caught only by the README's render --check. Five more (post_activation '>=' , pre_activation '<=', near_value also for unknown, min vs max activation day, right_censored '>') are equivalent on the pinned data, so they are untested rules rather than wrong numbers.",
-      "fix": "In tests/test_feed_history.py add analyze() fixtures that place one interval exactly at the heartbeat (95,400 s) and one Friday label posted the following Monday versus Sunday, and assert interval_over_heartbeat and friday_to_monday. Assert paired_without_successor == 1 in the published-count test and in the synthetic compare fixture, and assert a weekday_steps value across a weekend. Make the existing ChartTest regenerate the SVG from a small report and compare bytes to the committed file, or call render_chart's --check path, so the chart cannot drift under the suite.",
-      "owner": "agent"
+      "owner": "agent",
+      "issue": "The committed-fixture test pins the delivery counts but not the timing table in RESULTS #update-timing-and-intervals. Of 13 fresh single-line mutants of scripts/ustb_metrics.py (none in mutation_probe.py), 8 are killed by the clean-clone suite. Three survivors change printed RESULTS values with every test green; I confirmed each changes analyze() output on the committed fixture: (1) largest_interval max() to min() changes 'Longest observed interval 95,484 s' and the two ending times; (2) dropping the interpolation in describe()'s quantile changes the medians and 90th percentiles (37.33 h / 85.26 h, 86,412 s, 0 / 1.19 bp); (3) the daily-gap 'weekend' kind weekday() >= 5 to > 5 moves Saturdays into 'NYSE session' and changes the weekend and holiday gap rows (for example the -1.9839 bp largest weekend gap). Two more are untested boundaries: a round exactly at observed_through (> to >=) and the proxy-phase check on intervals (row['id'] >> 64 comparison removed). The suite therefore protects the headline counts but not the timing figures under them.",
+      "fix": "In test_published_counts_replay_exactly_from_the_committed_fixture also assert, for full and window: changed_label_hours p50/p90, interval_seconds p50 and max (95,484), max_interval_ending_utc, abs_previous_utc_label_gap_bp p50/p90, and daily_close_by_kind weekend n and max_abs. Add synthetic analyze() cases for a round at exactly observed_through and for two rounds in different proxy phases (no interval across them). Add the five mutants to mutation_probe.py."
     },
     {
-      "dimension": "code",
-      "issue": "The test that pins the published counts (877/655, 337/236, 222/205, 0/11, the three near values) is skipped in a clean clone because data/ is git-ignored, so a fresh clone or CI runs 38 tests and none of them asserts a published number against real data. Locally, with captures present, it runs and passes.",
-      "fix": "Commit a small derived fixture (for example the 340 shared delivery rows and the 877 normalized events, which are already summarized by hash in tests/evidence) or a compact expected-counts JSON keyed to the capture digests, and point the test at it so it runs without the full ignored captures. Otherwise state in README 'Run it' that the published-count test needs the capture commands first.",
-      "owner": "agent"
-    },
-    {
-      "dimension": "evidence",
-      "issue": "RESULTS says the eight 2026 unseen values without a near value have 'the nearest write in or just after their window 0.94 to 1.01 bp away'. No command prints that range. My check against data/chronicle/events.json: for Feb 2 the nearest write inside the label-to-successor window is -2.84 bp (the consumer held 10.975524 on Feb 2 and Feb 3) and the 0.97 bp write is on Feb 4, after the window; for Feb 17 there is no write inside the window and the nearest is +0.94 bp on Feb 19. The range is defensible only with a looser, unstated window.",
-      "fix": "Add the nearest write (value, ET time, bp difference, inside/after window) for each unseen row to the Chronicle replay output and quote it, or reword RESULTS to the measured statement (for example: 'none has a write within 0.1 bp; six have a write about one day of accrual (0.94-1.01 bp) away inside the window, and Feb 2 and Feb 17 only after it').",
-      "owner": "agent"
-    },
-    {
-      "dimension": "documentation",
-      "issue": "ROADMAP.md 'Current state' says round-four gaps are open (7 of 12 mutants surviving, Chronicle unseen categories mixed, chart title states no point) and feature 1 proposes fixing them, but the repair commit before it had already closed them. README and docs/README link text still call QUALITY.md the round-four review.",
-      "fix": "Rewrite ROADMAP 'Current state' and drop or re-scope feature 1 to the round-five code gaps; update the README and docs/README link text to the round-five review.",
-      "owner": "agent"
+      "dimension": "usefulness",
+      "owner": "agent",
+      "issue": "The measured result covers one fund (USTB) on one chain against two feeds. ROADMAP feature 3 names pairs already screened with public offchain series (Franklin BENJI/FOBXX filed NAV, USDY accrued principal), so a second product can be measured with the existing scripts and keyless reads. One product limits how far a tokenization team can generalise 'next NAV-change date, about 9:10 a.m. ET'.",
+      "fix": "Run the feed-agnostic core (ROADMAP feature 2) on one more screened pair, for example BENJI's onchain NAV against its filed daily NAV, and report the same delivery counts beside USTB's."
     },
     {
       "dimension": "reproducibility",
+      "owner": "time",
       "issue": "The digest is designed to survive issuer revisions and a synthetic test covers it, but the real check waits until Superstate publishes later NAVs.",
-      "fix": "After 2026-11-30, in a fresh clone: python3 scripts/feed_history.py capture, replay > data/ustb/results.json, then python3 scripts/render_chart.py data/ustb/results.json docs/ustb-gap.svg --check. Record the result in HANDOFF.",
-      "owner": "time"
+      "fix": "After 2026-11-30, in a fresh clone: python3 scripts/feed_history.py capture, replay > data/ustb/results.json, then python3 scripts/render_chart.py data/ustb/results.json docs/ustb-gap.svg --check. Record the result in HANDOFF."
     },
     {
       "dimension": "evidence",
+      "owner": "rahil",
       "issue": "Superstate's publication time is unknown, so date-to-chain hours combine valuation strike, issuer publication and oracle posting. Stated as a limit; optional.",
-      "fix": "Rahil decides whether to approve one bounded polling window of the public financials endpoint on one business morning.",
-      "owner": "rahil"
+      "fix": "Rahil decides whether to approve one bounded polling window of the public financials endpoint on one business morning."
     }
   ],
   "rahil_decisions": [
@@ -59,6 +47,91 @@
     "Optional live EDGAR verification with a genuine organizational SEC_USER_AGENT (python3 scripts/issuer_history.py --live --verify-indices).",
     "Optional: approve one bounded polling window to observe when Superstate publishes its NAV."
   ],
+  "round_5_gap_status": [
+    {
+      "dimension": "code",
+      "status": "closed",
+      "note": "All 17 round-five mutants plus 13 builder additions are killed: scripts/mutation_probe.py 30/30 in my clone. New timing-table survivors are a new gap."
+    },
+    {
+      "dimension": "code (fixture)",
+      "status": "closed",
+      "note": "Fresh clone: tests/evidence/published-counts-fixture.json (169,430 bytes) drives test_published_counts_replay_exactly_from_the_committed_fixture, which runs and passes; 45 tests, 1 skip (the capture-equality test)."
+    },
+    {
+      "dimension": "evidence",
+      "status": "closed",
+      "note": "chronicle_check.py replay prints chronicle_unseen_nearest_writes. 2026 rows: inside the window Jan 16 -0.958, Jan 23 -0.955, Feb 6 -1.013, Feb 13 -0.940 bp; after it Jan 8 +0.964, Feb 2 +0.973, Feb 17 +0.940, Aug 26 +0.969 bp, exactly as RESULTS states, and RESULTS now says the range needs the three-day extension."
+    },
+    {
+      "dimension": "documentation",
+      "status": "closed",
+      "note": "ROADMAP current state is round five, feature 1 done; README and docs/README link text name round five."
+    },
+    {
+      "dimension": "reproducibility",
+      "status": "open",
+      "note": "Time-owned post-November-30 recapture; not scored. A fresh-clone capture today reproduced 588/4/8/1 and the chart check passed."
+    },
+    {
+      "dimension": "evidence",
+      "status": "open",
+      "note": "Rahil-owned optional polling window; not scored."
+    }
+  ],
+  "round_5": {
+    "reviewed_head": "fee39ee118be95fb7673f3650568bc28ac821c41",
+    "reviewed_at": "2026-11-28T20:02:41Z",
+    "scores": {
+      "answer": 10,
+      "evidence": 9,
+      "reproducibility": 10,
+      "usefulness": 9,
+      "completeness": 10,
+      "documentation": 9,
+      "post_kit": 10,
+      "code": 8
+    },
+    "overall": 8,
+    "gaps": [
+      {
+        "dimension": "code",
+        "issue": "I ran 17 fresh single-line mutants (14 new, 3 round-4 repeats); 7 killed, 10 survived. Two survivors change numbers printed in RESULTS with every test green: interval_over_heartbeat '>' to '>=' (ustb_metrics.py) moves the RESULTS heartbeat row from 283/132 to 291/137, and friday_to_monday '+ 3*DAY' to '+ 2*DAY' moves the '51 Monday posts out of 58 Friday-labelled changes' figure to 0 (full history 105 to 0). A third changes printed replay output: paired_without_successor=len(paired) gives 247 instead of 1. weekday_steps '< 5' to '<= 5' rewrites the weekday-step distribution (274 to 223 one-step rounds). The chart highlight-width mutant survives the suite and is caught only by the README's render --check. Five more (post_activation '>=' , pre_activation '<=', near_value also for unknown, min vs max activation day, right_censored '>') are equivalent on the pinned data, so they are untested rules rather than wrong numbers.",
+        "fix": "In tests/test_feed_history.py add analyze() fixtures that place one interval exactly at the heartbeat (95,400 s) and one Friday label posted the following Monday versus Sunday, and assert interval_over_heartbeat and friday_to_monday. Assert paired_without_successor == 1 in the published-count test and in the synthetic compare fixture, and assert a weekday_steps value across a weekend. Make the existing ChartTest regenerate the SVG from a small report and compare bytes to the committed file, or call render_chart's --check path, so the chart cannot drift under the suite.",
+        "owner": "agent"
+      },
+      {
+        "dimension": "code",
+        "issue": "The test that pins the published counts (877/655, 337/236, 222/205, 0/11, the three near values) is skipped in a clean clone because data/ is git-ignored, so a fresh clone or CI runs 38 tests and none of them asserts a published number against real data. Locally, with captures present, it runs and passes.",
+        "fix": "Commit a small derived fixture (for example the 340 shared delivery rows and the 877 normalized events, which are already summarized by hash in tests/evidence) or a compact expected-counts JSON keyed to the capture digests, and point the test at it so it runs without the full ignored captures. Otherwise state in README 'Run it' that the published-count test needs the capture commands first.",
+        "owner": "agent"
+      },
+      {
+        "dimension": "evidence",
+        "issue": "RESULTS says the eight 2026 unseen values without a near value have 'the nearest write in or just after their window 0.94 to 1.01 bp away'. No command prints that range. My check against data/chronicle/events.json: for Feb 2 the nearest write inside the label-to-successor window is -2.84 bp (the consumer held 10.975524 on Feb 2 and Feb 3) and the 0.97 bp write is on Feb 4, after the window; for Feb 17 there is no write inside the window and the nearest is +0.94 bp on Feb 19. The range is defensible only with a looser, unstated window.",
+        "fix": "Add the nearest write (value, ET time, bp difference, inside/after window) for each unseen row to the Chronicle replay output and quote it, or reword RESULTS to the measured statement (for example: 'none has a write within 0.1 bp; six have a write about one day of accrual (0.94-1.01 bp) away inside the window, and Feb 2 and Feb 17 only after it').",
+        "owner": "agent"
+      },
+      {
+        "dimension": "documentation",
+        "issue": "ROADMAP.md 'Current state' says round-four gaps are open (7 of 12 mutants surviving, Chronicle unseen categories mixed, chart title states no point) and feature 1 proposes fixing them, but the repair commit before it had already closed them. README and docs/README link text still call QUALITY.md the round-four review.",
+        "fix": "Rewrite ROADMAP 'Current state' and drop or re-scope feature 1 to the round-five code gaps; update the README and docs/README link text to the round-five review.",
+        "owner": "agent"
+      },
+      {
+        "dimension": "reproducibility",
+        "issue": "The digest is designed to survive issuer revisions and a synthetic test covers it, but the real check waits until Superstate publishes later NAVs.",
+        "fix": "After 2026-11-30, in a fresh clone: python3 scripts/feed_history.py capture, replay > data/ustb/results.json, then python3 scripts/render_chart.py data/ustb/results.json docs/ustb-gap.svg --check. Record the result in HANDOFF.",
+        "owner": "time"
+      },
+      {
+        "dimension": "evidence",
+        "issue": "Superstate's publication time is unknown, so date-to-chain hours combine valuation strike, issuer publication and oracle posting. Stated as a limit; optional.",
+        "fix": "Rahil decides whether to approve one bounded polling window of the public financials endpoint on one business morning.",
+        "owner": "rahil"
+      }
+    ]
+  },
   "round_4_gap_status": [
     {
       "dimension": "code",
@@ -259,6 +332,11 @@
       "round": 5,
       "overall": 8,
       "head": "fee39ee118be95fb7673f3650568bc28ac821c41"
+    },
+    {
+      "round": 6,
+      "overall": 8,
+      "head": "7dfeb97aaf64113e0e93404f2fe4fa5bb34d38a8"
     }
   ]
 }

@@ -1,3 +1,55 @@
+# Quality review, round 6
+
+- Rubric version 1. Reviewer: claude-opus-5-5 (builder: a different model family). Reviewed head `7dfeb97aaf64113e0e93404f2fe4fa5bb34d38a8` (clean, equal to origin/main). Reviewed at 2026-11-28T21:22:57Z.
+- Scope: wrote only `QUALITY.json` and this file. Heavy runs went through the workload gate. Network reads: one fresh-clone `feed_history.py capture`.
+
+**Overall 8/10 (rounds 3, 5, 8, 8, 8, 8).** Every round-five gap is closed: the builder's probe kills all 30 mutants, the published-count test runs from a committed fixture in a clean clone, and the nearest-write range is printed and honestly qualified. Seven dimensions reach 9 or 10. Code stays at 8 for the same reason as round five, in a different place: the timing table under the counts is untested, and three of my fresh mutants change printed RESULTS figures with every test green.
+
+| Dimension | R5 | R6 | One-line reason |
+| --- | ---: | ---: | --- |
+| Answer | 10 | 10 | Unchanged and accurate. |
+| Evidence | 9 | 10 | Nearest-write values are printed by a command and RESULTS states the window they need. |
+| Reproducibility | 10 | 10 | Fresh clone: live capture, replay 588/4/8/1, chart `--check` passed; fixture test runs. |
+| Usefulness | 9 | 9 | One fund on one chain; a screened second pair could be measured now. |
+| Completeness | 10 | 10 | Brief delivered. |
+| Documentation | 9 | 10 | ROADMAP, STATE, README and HANDOFF agree with the code and each other. |
+| Post kit | 10 | 10 | Four one-claim text drafts, each linked to RESULTS. Design approval is Rahil's. |
+| Code | 8 | 8 | 8/13 fresh mutants killed; three survivors change printed timing figures (longest interval, quantiles, weekend gaps). |
+| **Overall (lowest)** | **8** | **8** | |
+
+## What I ran
+
+| Check | Result |
+| --- | --- |
+| Fresh clone `python3 -m unittest discover -s tests -v` | 45 tests, 1 skipped, OK; published-count test ran from the 169 KB fixture |
+| `scripts/mutation_probe.py` (TMPDIR on disk) | 30/30 killed, exit 0 |
+| Fresh clone `issuer_history.py`, `feed_history.py capture`, `replay`, `render_chart.py --check` | all exit 0; delivery statuses after 4, next_change 588, unknown 1, unseen 8 |
+| Authorized checkout `chronicle_check.py replay` | nearest writes for the eight 2026 labels match RESULTS (values in QUALITY.json) |
+
+## Fresh mutants (13, ustb_metrics.py, clean-clone suite, each reverted; tree clean)
+
+8 killed: repeat-spell start, ambiguous-candidate label, successor completeness, changed requirement for on-date status, end-of-day bisect, first-interval exclusion, month-end detection, period split. Survivors: largest interval min (printed), quantile interpolation (printed), weekend kind (printed), observed_through boundary, proxy-phase interval check. A first pass showed a false survivor from a stale bytecode cache; all results here are from runs with bytecode disabled.
+
+## Round-5 gaps
+
+| Gap | Status |
+| --- | --- |
+| Code: published-number mutants | Closed (30/30) |
+| Code: published-count test skipped in clean clone | Closed |
+| Evidence: nearest-write range | Closed |
+| Documentation: ROADMAP and link text | Closed |
+| Reproducibility: post-Nov-30 recapture (time) | Open, not scored |
+| Evidence: publication-time polling (Rahil) | Open, not scored |
+
+## Remaining agent fixes
+
+1. Code: pin the RESULTS timing table (quantiles, longest interval, weekend and holiday gaps) in the fixture test; add the observed_through and proxy-phase edge cases.
+2. Usefulness: measure one more screened pair (for example BENJI/FOBXX) with the same core.
+
+Rahil: chart and draft approval, posting, optional EDGAR identity and polling window.
+
+---
+
 # Quality review, round 5
 
 - Rubric version: 1

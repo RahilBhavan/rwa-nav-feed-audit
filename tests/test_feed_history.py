@@ -502,6 +502,27 @@ class ChronicleTest(unittest.TestCase):
                 s = run["summary"]
                 self.assertEqual((s["rounds"], s["interval_over_heartbeat"], s["friday_changes"],
                                   s["friday_to_monday"], s["weekday_steps"], s["weekend_rounds_et"]), expected)
+        for name, run, timing in (
+            ("full", full, (Decimal("37.33"), Decimal("85.26"), Decimal("86412"), 95484,
+                            ["2025-03-15T15:40:11+00:00", "2025-10-13T20:42:23+00:00"],
+                            Decimal("0.00"), Decimal("1.19"), 252, date(2024, 8, 31), Decimal("-5.8041"))),
+            ("window", window, (Decimal("37.81"), Decimal("85.70"), Decimal("86412"), 95484,
+                                ["2025-10-13T20:42:23+00:00"],
+                                Decimal("0.00"), Decimal("1.01"), 122, date(2025, 11, 29), Decimal("-1.9839"))),
+        ):
+            with self.subTest(timing=name):
+                s = run["summary"]
+                self.assertEqual(round(s["changed_label_hours"]["p50"], 2), timing[0])
+                self.assertEqual(round(s["changed_label_hours"]["p90"], 2), timing[1])
+                self.assertEqual(s["interval_seconds"]["p50"], timing[2])
+                self.assertEqual(s["interval_seconds"]["max"], timing[3])
+                self.assertEqual(s["max_interval_ending_utc"], timing[4])
+                self.assertEqual(round(s["abs_previous_utc_label_gap_bp"]["p50"], 2), timing[5])
+                self.assertEqual(round(s["abs_previous_utc_label_gap_bp"]["p90"], 2), timing[6])
+                weekend = s["daily_close_by_kind"]["weekend"]
+                self.assertEqual(weekend["n"], timing[7])
+                self.assertEqual(weekend["max_abs"]["day"], timing[8])
+                self.assertEqual(round(weekend["max_abs"]["gap_bp"], 4), timing[9])
         for run, expected in ((full, (29, 28, 27, 26)), (window, (14, 14, 13, 13))):
             s = run["summary"]
             self.assertEqual((s["month_end_sessions"], s["month_end_exact_new_label_posts"],
@@ -541,6 +562,34 @@ class ChronicleTest(unittest.TestCase):
                           ("2026-02-06", "-1.013", True), ("2026-02-13", "-0.940", True),
                           ("2026-02-17", "0.940", False), ("2026-08-26", "0.969", False)])
         self.assertEqual(sorted(abs(Decimal(n["difference_bp"])) for n in nearest)[::7], [Decimal("0.940"), Decimal("1.013")])
+
+    def test_analyze_includes_round_at_exact_observed_through_and_skips_cross_phase_interval(self):
+        t0 = int(datetime(2026, 11, 17, 14, 0, tzinfo=timezone.utc).timestamp())
+        t1 = int(datetime(2026, 11, 18, 14, 0, tzinfo=timezone.utc).timestamp())
+        labels = {date(2026, 11, 16): 10_000_000, date(2026, 11, 17): 10_001_000, date(2026, 11, 18): 10_002_000}
+        rounds = [
+            dict(id=(1 << 64) | 1, answer=10_000_000, started_at=t0, updated_at=t0, answered_in_round=(1 << 64) | 1),
+            dict(id=(2 << 64) | 1, answer=10_001_000, started_at=t1, updated_at=t1, answered_in_round=(2 << 64) | 1),
+        ]
+        out = analyze(rounds, labels, date(2026, 11, 17), date(2026, 11, 18), 95_400, observed_through=t1)
+        # Round at exact observed_through is included, not cut off.
+        self.assertEqual(out["summary"]["rounds"], 2)
+        # Rounds in different proxy phases must not produce an interval across phases.
+        self.assertIsNone(out["rounds"][1]["gap_seconds"])
+        self.assertEqual(out["summary"]["interval_seconds"], {"n": 0})
+
+    def test_spiko_ustbl_second_product_replays_from_committed_fixture(self):
+        import spiko_ustbl
+        report = spiko_ustbl.replay()
+        s = report["summary"]
+        self.assertEqual((s["rounds"], s["matched_rounds"], s["unmatched_ids"]), (820, 820, []))
+        self.assertEqual((s["distinct_label_values"], s["covered_ever"]), (490, 487))
+        self.assertEqual(s["delivery_statuses"], dict(before=479, next_change=4, unknown=4, unseen=3))
+        self.assertEqual(round(s["changed_label_hours"]["p50"], 2), Decimal("15.56"))
+        self.assertEqual(round(s["changed_label_hours"]["p90"], 2), Decimal("17.14"))
+        self.assertEqual(report["same_day_et_changed_rounds"], 480)
+        self.assertEqual([r["label"] for r in report["unseen_labels"]],
+                         [date(2026, 10, 16), date(2026, 10, 19), date(2026, 10, 20)])
 
     @unittest.skipUnless((ROOT / "data/chronicle/events.json").is_file()
                          and (ROOT / "data/ustb/receipts.json").is_file(),

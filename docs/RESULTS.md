@@ -118,6 +118,28 @@ The complete consumer stream is pinned to **22,926,094–26,503,879**. Blockscou
 
 ## Other products
 
+### Second measured pair: Spiko USTBL (Ethereum Chainlink)
+
+Running the same `ustb_metrics.analyze()` core on **Spiko USTBL** (Chainlink SmartData `USTBL NAV` proxy `0x477e363c51Ab0C4D13B22CD6B57D56d4a3Cb7Abe`, `porSource: Fund Administrator`, 97,200 s heartbeat) against Spiko’s public daily NAV API (`public-api.spiko.io/v0/net-asset-values/USTBL`) at the same Ethereum cutoff block **26,503,879** shows that USTB’s “next NAV-change date, ~9:10 a.m. ET” schedule does **not** generalize across tokenized Treasury funds (`python3 scripts/spiko_ustbl.py`).
+
+| Measure (through block 26,503,879) | Superstate USTB (Chainlink) | Spiko USTBL (Chainlink) |
+| --- | ---: | ---: |
+| Chainlink `porSource` | Asset Manager API | Fund Administrator |
+| Label span covered | Jun 27, 2024–Nov 24, 2026 | Dec 3, 2024–Nov 26, 2026 |
+| Active rounds matching an issuer value | 889 / 889 | 820 / 820 |
+| Distinct issuer values observed by pin | 593 / 601 | 487 / 490 |
+| Posted **before** next NAV-change date (same-day ET) | 0 | 479 |
+| Posted **on** next NAV-change date | 588 | 4 |
+| Posted **after** next NAV-change date | 4 | 0 |
+| Unseen at pin | 8 | 3 |
+| Unknown classification | 1 | 4 |
+| Median hours since 00:00 UTC of matched label | 37.33 h | 15.56 h |
+| Median New York posting time (changed rounds) | 09:09:47 ET | 11:14:34 ET |
+
+Spiko USTBL delivers **479 of 490** distinct NAV labels **same-day** (before the next issuer NAV-change date, median **15.56 h** after 00:00 UTC of the label date, around **11:15 a.m. ET** / 16:15–17:15 UTC; 90th percentile 17.14 h), compared with USTB’s T+1 next-morning delivery (37.33 h, ~9:10 a.m. ET). Only four Spiko labels posted on the next NAV-change date (`2026-02-06`, `2026-02-19`, `2026-08-06`, `2026-10-21`), and the three unseen values (`2026-10-16`, `2026-10-19`, `2026-10-20`) form a single contiguous three-session gap immediately before `2026-10-21` posted on October 22. Of the 480 changed rounds first seen on their own ET date, 479 belong to the before-next-change cohort. The additional final round lacks an observed successor. The four `unknown` labels are the initial Dec 3, 2024 round (`changed=False`), two Dec 2024 Sunday-dated API labels (`2024-12-08`, `2024-12-15`) whose exact values had already been posted onchain the preceding Friday, and the final Nov 25, 2026 value whose next change fell after the cutoff.
+
+### Other screened products
+
 | Product | Comparable evidence and limit |
 | --- | --- |
 | BUIDL | BNY documents class-specific NAV onchain, and launch materials state a $1 target. The reviewed offchain materials did not contain dated valuations for a matching share class. [Sources](SOURCES.md#buidl) |

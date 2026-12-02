@@ -44,6 +44,19 @@ MUTANTS = [
  ("nearest grace window +3 to +2 days", C, "NEAREST_GRACE_DAYS = 3", "NEAREST_GRACE_DAYS = 2", "x"),
  ("nearest picks farthest", C, "if best is None or abs(difference) < abs(best[0])", "if best is None or abs(difference) > abs(best[0])", "x"),
  ("nearest inside_window <= to <", C, "inside_window=posted.date() <= successor", "inside_window=posted.date() < successor", "x"),
+ # round-six survivors
+ ("largest_interval max to min", U, "largest_interval = max(intervals, key=lambda r: r[\"gap_seconds\"], default=None)",
+  "largest_interval = min(intervals, key=lambda r: r[\"gap_seconds\"], default=None)", "r6"),
+ ("describe quantile drops interpolation", U,
+  "return values[low] + (values[min(low+1, len(values)-1)] - values[low]) * (index - low)",
+  "return values[low]", "r6"),
+ ("daily weekend weekday >= 5 to > 5", U, "kind=(\"weekend\" if day.weekday() >= 5 else",
+  "kind=(\"weekend\" if day.weekday() > 5 else", "r6"),
+ ("observed_through > to >=", U, "if updated.timestamp() > observed_through:",
+  "if updated.timestamp() >= observed_through:", "r6"),
+ ("interval proxy-phase check removed", U,
+  "if previous and row[\"id\"] >> 64 == previous[\"id\"] >> 64 else None)",
+  "if previous else None)", "r6"),
 ]
 
 
@@ -65,7 +78,7 @@ def main(repo=ROOT):
             run = subprocess.run([sys.executable, "-m", "unittest", "discover", "-s", "tests"],
                                  cwd=work, capture_output=True, text=True)
             results.append((name, group, "killed" if run.returncode else "SURVIVED"))
-    for group in ("r5", "x"):
+    for group in ("r5", "x", "r6"):
         rows = [r for r in results if r[1] == group and r[2] != "n/a"]
         print(f"group {group}: killed {sum(r[2] == 'killed' for r in rows)}/{len(rows)}")
     for name, group, status in results:

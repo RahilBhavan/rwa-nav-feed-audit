@@ -12,6 +12,8 @@ The full 340-label window (July 16, 2025 to November 24, 2026) gives 337 and 236
 
 **582 of 593** Chainlink changed answers posted on the literal next NYSE session date. Exactly one session elapsed for 584, including two Saturday posts. Issuer value-change dates approximate the valuation schedule. The issuer’s actual strike and publication times are unknown. Chainlink identifies its source as the Asset Manager API and names Superstate as the auditor in its directory.
 
+**Cross-fund comparison (Spiko USTBL).** Running the same metrics core on Spiko’s Ethereum Chainlink `USTBL NAV` feed (`Fund Administrator` source, Dec 3, 2024–Nov 26, 2026 at the same pin) gives **820/820** exact matches and **479 of 490** labels posted **same-day** before the next NAV-change date (median **15.56 h** after 00:00 UTC, around **11:15 a.m. ET**; 4 on the next change date, 3 unseen, 4 unknown). USTB’s next-morning 9:10 a.m. ET pattern is therefore fund-specific, not a Chainlink-wide default. [Spiko USTBL comparison](docs/RESULTS.md#second-measured-pair-spiko-ustbl-ethereum-chainlink) · `python3 scripts/spiko_ustbl.py`
+
 [Results and chart](docs/RESULTS.md) · [Method](docs/METHOD.md) · [Sources and digests](docs/SOURCES.md) · [Draft posts](posts/DRAFTS.md)
 
 ## How it works

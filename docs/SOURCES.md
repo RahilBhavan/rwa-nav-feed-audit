@@ -28,7 +28,7 @@ Initial source screen accessed November 26, 2026 UTC. The pinned Ethereum USTB a
 ## Spiko USTBL
 
 - **Primary, issuer public API.** [Spiko public REST API](https://public-api.spiko.io/v0/net-asset-values/USTBL?startDay=2024-05-13&endDay=2026-11-26) returns daily operating-day USD NAV per share for USTBL with 6-decimal precision.
-- **Primary, feed operator and Ethereum.** [Chainlink Ethereum JSON directory](https://reference-data-directory.vercel.app/feeds-mainnet.json) lists `USTBL NAV` at proxy [`0x477e363c51Ab0C4D13B22CD6B57D56d4a3Cb7Abe`](https://etherscan.io/address/0x477e363c51Ab0C4D13B22CD6B57D56d4a3Cb7Abe) (`porSource: Fund Administrator`, 97,200 s heartbeat, 6 decimals). Pinned offline fixture at study block 26,503,879: `tests/evidence/spiko-ustbl-fixture.json`. Replay with `python3 scripts/spiko_ustbl.py` (or `capture` for live keyless recapture).
+- **Primary, feed operator and Ethereum.** [Chainlink Ethereum JSON directory](https://reference-data-directory.vercel.app/feeds-mainnet.json) lists `USTBL NAV` at proxy [`0x477e363c51Ab0C4D13B22CD6B57D56d4a3Cb7Abe`](https://etherscan.io/address/0x477e363c51Ab0C4D13B22CD6B57D56d4a3Cb7Abe) (`porSource: Fund Administrator`, 97,200 s heartbeat, 6 decimals). Pinned offline fixture at study block 26,503,879: `tests/evidence/spiko-ustbl-fixture.json`. Replay with `python3 scripts/spiko_ustbl.py` Use `python3 scripts/spiko_ustbl.py capture` for a live keyless recapture into ignored `data/spiko-ustbl/capture.json`. Pass a new `--fixture` path for subsequent captures.
 
 ## Business-day references
 

@@ -16,6 +16,7 @@ from issuer_history import EVIDENCE, check, read_source
 from ustb_metrics import DAY, ET, analyze
 
 FIXTURE = EVIDENCE / "spiko-ustbl-fixture.json"
+CAPTURE = ROOT / "data" / "spiko-ustbl" / "capture.json"
 PROXY = "0x477e363c51ab0c4d13b22cd6b57d56d4a3cb7abe"
 ISSUER_URL = "https://public-api.spiko.io/v0/net-asset-values/USTBL?startDay=2024-05-13&endDay=2026-11-26"
 HEARTBEAT = 97_200
@@ -80,7 +81,7 @@ def multicall_proxy(url, proxy, ids, block=fh.BLOCK):
     return out
 
 
-def capture(rpc_url=fh.RPC, output=FIXTURE):
+def capture(rpc_url=fh.RPC, output=CAPTURE):
     block_data, = fh.rpc_batch(rpc_url, [("eth_getBlockByNumber", [hex(fh.BLOCK), False])])
     check(block_data["hash"] == fh.BLOCK_HASH, "pinned Ethereum block hash mismatch")
     cutoff = int(block_data["timestamp"], 16)
@@ -122,7 +123,9 @@ def capture(rpc_url=fh.RPC, output=FIXTURE):
         "labels": {d.isoformat(): v for d, v in sorted(labels.items())},
         "rounds": rounds,
     }
-    output.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n")
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with output.open("x") as stream:
+        stream.write(json.dumps(payload, indent=2, sort_keys=True) + "\n")
     return payload
 
 
@@ -159,11 +162,15 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", nargs="?", choices=("replay", "capture"), default="replay")
     parser.add_argument("--rpc", default=fh.RPC)
-    parser.add_argument("--fixture", type=Path, default=FIXTURE)
+    parser.add_argument("--fixture", type=Path)
     args = parser.parse_args()
+    fixture = args.fixture
     if args.action == "capture":
-        capture(args.rpc, args.fixture)
-    report = replay(args.fixture)
+        fixture = fixture or CAPTURE
+        if fixture.exists():
+            parser.error("capture requires a new fixture path")
+        capture(args.rpc, fixture)
+    report = replay(fixture or FIXTURE)
     print(json.dumps(report, indent=2, default=str))
 
 
